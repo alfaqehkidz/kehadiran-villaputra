@@ -308,6 +308,15 @@
       render();
     }
 
+    function filterAttendanceList(val) {
+      state.searchQuery = val;
+      const q = val.toLowerCase();
+      document.querySelectorAll('#attendanceList .student-att-card').forEach(card => {
+        const name = card.getAttribute('data-name') || '';
+        card.style.display = (!q || name.includes(q)) ? '' : 'none';
+      });
+    }
+
     function addStudent(e) {
       e.preventDefault();
       const name = document.getElementById('stName').value.trim();
@@ -450,15 +459,15 @@
               <option value="SEMUA" ${state.selectedClass === 'SEMUA' ? 'selected' : ''}>Semua Kelas</option>
               ${CLASSES.map(c => `<option value="${c}" ${state.selectedClass === c ? 'selected' : ''}>${c}</option>`).join('')}
             </select>
-            <input value="${state.searchQuery}" oninput="state.searchQuery=this.value;render()" placeholder="Cari nama pelajar..." class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none" />
+            <input value="${state.searchQuery}" oninput="filterAttendanceList(this.value)" placeholder="Cari nama pelajar..." class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none" />
           </div>
-          <div class="space-y-2.5">
+          <div id="attendanceList" class="space-y-2.5">
             ${list.length === 0
               ? '<div class="bg-[#2A2540] rounded-3xl p-8 text-center text-sm text-slate-300 border border-[#3E375B]">Tiada pelajar ditemui. Tambah di tab <strong>Pelajar</strong> atau tekan <strong>Tetapan &gt; Tarik Data</strong>.</div>'
               : list.map(st => {
                   const cur = state.attendance[`${state.selectedDate}_${state.selectedSession}_${st.id}`];
                   return `
-                    <div class="bg-[#2A2540] rounded-2xl p-4 border border-[#3E375B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div data-name="${st.name.toLowerCase()}" class="student-att-card bg-[#2A2540] rounded-2xl p-4 border border-[#3E375B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <div class="font-bold text-white text-sm">${st.name}</div>
                         <div class="text-xs text-slate-300">${st.className} · ${st.gender}</div>
