@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>e-Kehadiran Tadika</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #1E1B2E;
+      color: #F1F5F9;
+    }
+    @media print {
+      header, nav, .no-print { display: none !important; }
+      body { background: #fff !important; color: #000 !important; }
+      .print-area { border: none !important; background: #fff !important; color: #000 !important; }
+      .print-area table, .print-area th, .print-area td { border-color: #000 !important; color: #000 !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#1E1B2E] text-slate-100">
+
+  <!-- SKRIN LOG MASUK -->
+  <div id="loginScreen" class="min-h-screen flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#2A2540] rounded-3xl p-6 shadow-lg border border-[#3E375B] text-center space-y-5">
+      <div class="space-y-1">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#7C3AED]/20 text-[#C4B5FD] mb-1">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+        </div>
+        <h1 class="text-xl font-bold text-white">e-Kehadiran Tadika</h1>
+        <p class="text-sm text-slate-300">Pilih nama guru untuk masuk</p>
+      </div>
+      <div id="teacherButtons" class="grid grid-cols-1 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- MODAL KATA LALUAN CIKGU ANNA -->
+  <div id="annaModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <form id="annaForm" class="w-full max-w-sm bg-[#2A2540] border border-[#3E375B] rounded-3xl p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-white flex items-center gap-2">
+          <span>🔒</span> Kata Laluan
+        </h3>
+        <button type="button" onclick="closeAnnaModal()" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <p class="text-xs text-slate-300">Masukkan kata laluan untuk <strong>Cikgu Anna</strong> (lalai: 1234).</p>
+      <input id="annaPassInput" type="password" placeholder="Kata laluan..." class="w-full p-3 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white focus:border-[#7C3AED] outline-none text-sm" />
+      <div id="annaPassError" class="text-xs text-rose-400 font-semibold hidden">Kata laluan tidak tepat.</div>
+      <button type="submit" class="w-full py-3 rounded-xl bg-[#5B21B6] text-white font-semibold text-sm hover:bg-[#4C1D95]">Masuk</button>
+    </form>
+  </div>
+
+  <!-- APLIKASI UTAMA -->
+  <div id="mainApp" class="hidden min-h-screen pb-20 md:pb-6">
+    <!-- HEADER -->
+    <header class="bg-[#2A2540] border-b border-[#3E375B] sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div>
+          <h1 class="text-lg font-bold text-white leading-tight">e-Kehadiran Tadika</h1>
+          <p class="text-xs text-slate-300">
+            <span id="currentUserName"></span> · <span id="headerSyncStatus" class="text-[#C4B5FD] font-medium">Auto-Sync Aktif</span>
+          </p>
+        </div>
+        <div id="desktopNav" class="hidden md:flex items-center gap-1 bg-[#1E1B2E] p-1 rounded-2xl"></div>
+        <button onclick="logout()" class="px-3 py-2 rounded-xl bg-[#1E1B2E] hover:bg-[#3E375B] text-slate-200 text-xs font-semibold">Keluar</button>
+      </div>
+    </header>
+
+    <!-- KANDUNGAN UTAMA -->
+    <main id="contentArea" class="max-w-7xl mx-auto p-4 space-y-4"></main>
+
+    <!-- NAVIGASI BAWAH (TELEFON) -->
+    <nav id="mobileNav" class="md:hidden fixed bottom-0 left-0 right-0 bg-[#2A2540] border-t border-[#3E375B] px-2 py-1.5 flex justify-around z-30"></nav>
+  </div>
+
+  <script>
+    // Konfigurasi asas
+    const TEACHERS = [
+      { id: 'anna', name: 'Cikgu Anna', requiresPassword: true },
+      { id: 'mimi', name: 'Cikgu Mimi' },
+      { id: 'hanis', name: 'Cikgu Hanis' },
+      { id: 'syaza', name: 'Cikgu Syaza' }
+    ];
+    const CLASSES = ['4 Tahun', '5 Tahun', '6 Tahun', 'Tiada Kelas (Transit Sahaja)'];
+    const DEFAULT_GSHEET_URL = 'https://script.google.com/macros/s/AKfycbyNqQMlIAo0rhSPUfrggizbVNc1txCoYgjJ_hBfhey65wz2H6Ycr_-tvj-uaY8xk0xqrw/exec';
+
+    const STORAGE_KEYS = {
+      students: 'ekh_students_v2',
+      attendance: 'ekh_attendance_v2',
+      staff: 'ekh_staff_v2',
+      gsheetUrl: 'ekh_gsheet_url_v2',
+      annaPass: 'ekh_anna_pass_v2',
+      lastSync: 'ekh_last_sync_v2'
+    };
+
+    const NAV_ITEMS = [
+      { id: 'dashboard', label: 'Utama', icon: '🏠' },
+      { id: 'attendance', label: 'Kehadiran', icon: '✅' },
+      { id: 'book', label: 'Buku Biru', icon: '📘' },
+      { id: 'students', label: 'Pelajar', icon: '👥' },
+      { id: 'staff', label: 'Staf', icon: '🕒' },
+      { id: 'settings', label: 'Tetapan', icon: '⚙️' }
+    ];
+
+    // State aplikasi
+    let state = {
+      currentUser: null,
+      activeTab: 'dashboard',
+      annaPass: localStorage.getItem(STORAGE_KEYS.annaPass) || '1234',
+      students: JSON.parse(localStorage.getItem(STORAGE_KEYS.students) || '[]'),
+      attendance: JSON.parse(localStorage.getItem(STORAGE_KEYS.attendance) || '{}'),
+      staffRecords: JSON.parse(localStorage.getItem(STORAGE_KEYS.staff) || '[]'),
+      gsheetUrl: localStorage.getItem(STORAGE_KEYS.gsheetUrl) || DEFAULT_GSHEET_URL,
+      lastSync: localStorage.getItem(STORAGE_KEYS.lastSync) || '-',
+      syncStatus: '',
+      isSyncing: false,
+      selectedDate: getTodayStr(),
+      selectedSession: 'TADIKA',
+      selectedClass: 'SEMUA',
+      searchQuery: '',
+      bookMonth: new Date().getMonth(),
+      bookYear: new Date().getFullYear()
+    };
+
+    let isLoadedFromSheet = false;
+    let isDirty = false;
+    let saveTimer = null;
+
+    function getTodayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function isTadikaHoliday(dateStr) {
+      if (dateStr >= '2026-12-14' && dateStr <= '2027-01-03') return true;
+      const day = new Date(dateStr + 'T00:00:00').getDay();
+      return day === 0 || day === 6;
+    }
+
+    function getDayShort(dateStr) {
+      return ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'][new Date(dateStr + 'T00:00:00').getDay()];
+    }
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEYS.students, JSON.stringify(state.students));
+      localStorage.setItem(STORAGE_KEYS.attendance, JSON.stringify(state.attendance));
+      localStorage.setItem(STORAGE_KEYS.staff, JSON.stringify(state.staffRecords));
+      localStorage.setItem(STORAGE_KEYS.gsheetUrl, state.gsheetUrl);
+      localStorage.setItem(STORAGE_KEYS.annaPass, state.annaPass);
+      localStorage.setItem(STORAGE_KEYS.lastSync, state.lastSync);
+    }
+
+    function markDirty() {
+      saveLocal();
+      if (!isLoadedFromSheet) return;
+      isDirty = true;
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => pushToSheets(true), 2000);
+    }
+
+    // Google Sheets Sync (doGet & doPost)
+    async function pullFromSheets(silent = false) {
+      if (!state.gsheetUrl) return;
+      if (!silent) { state.isSyncing = true; state.syncStatus = 'Menarik data dari Google Sheets...'; render(); }
+      try {
+        const res = await fetch(state.gsheetUrl);
+        const data = await res.json();
+        if (data && data.status === 'ok') {
+          if (Array.isArray(data.pelajar) && data.pelajar.length > 0) {
+            state.students = data.pelajar.map((p, i) => ({
+              id: p.noDaftar || `S${i + 1}_${p.namaPenuh}`,
+              name: p.namaPenuh || '',
+              gender: p.jantina === 'P' ? 'P' : 'L',
+              className: p.kelas || 'Tiada Kelas (Transit Sahaja)',
+              category: p.kategori || 'Tadika Sahaja'
+            }));
+          }
+          if (Array.isArray(data.kehadiran) && data.kehadiran.length > 0) {
+            data.kehadiran.forEach(k => {
+              if (k.tarikh && k.noDaftar && k.status && k.status !== '-') {
+                state.attendance[`${k.tarikh}_${k.sesi || 'TADIKA'}_${k.noDaftar}`] = k.status;
+              }
+            });
+          }
+          if (Array.isArray(data.staf) && data.staf.length > 0) {
+            state.staffRecords = data.staf;
+          }
+          const now = new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' });
+          state.lastSync = `Tarik: ${now}`;
+          isLoadedFromSheet = true;
+          saveLocal();
+          if (!silent) state.syncStatus = 'Berjaya menarik data terkini dari Google Sheets.';
+        }
+      } catch (e) {
+        if (!silent) state.syncStatus = 'Gagal menarik data. Pastikan Web App doGet sudah di-deploy.';
+      } finally {
+        state.isSyncing = false;
+        if (state.currentUser) render();
+      }
+    }
+
+    async function pushToSheets(silent = false) {
+      if (!state.gsheetUrl) return;
+      if (!silent) { state.isSyncing = true; state.syncStatus = 'Menyimpan data ke Google Sheets...'; render(); }
+      try {
+        const pelajarPayload = state.students.map(s => ({
+          noDaftar: s.id, namaPenuh: s.name, panggilan: '', jantina: s.gender,
+          kelas: s.className, kategori: s.category, penjaga: '', telefon: '', aktif: 'YA'
+        }));
+        const kehadiranPayload = Object.entries(state.attendance).map(([key, status]) => {
+          const [tarikh, sesi, ...rest] = key.split('_');
+          const noDaftar = rest.join('_');
+          const st = state.students.find(x => x.id === noDaftar);
+          return {
+            tarikh, sesi, noDaftar, namaPelajar: st ? st.name : '', kelas: st ? st.className : '',
+            status, sebab: '', direkodOleh: state.currentUser ? state.currentUser.name : '',
+            masaKemaskini: new Date().toISOString()
+          };
+        });
+        await fetch(state.gsheetUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pelajar: pelajarPayload, kehadiran: kehadiranPayload, staf: state.staffRecords })
+        });
+        const now = new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' });
+        state.lastSync = `Simpan: ${now}`;
+        isDirty = false;
+        saveLocal();
+        if (!silent) state.syncStatus = 'Berjaya disimpan ke Google Sheets.';
+      } catch (e) {
+        if (!silent) state.syncStatus = 'Gagal menyimpan ke Google Sheets.';
+      } finally {
+        state.isSyncing = false;
+        if (state.currentUser) render();
+      }
+    }
+
+    // Log Masuk
+    function renderLogin() {
+      const wrap = document.getElementById('teacherButtons');
+      wrap.innerHTML = TEACHERS.map(t => `
+        <button type="button" onclick="selectTeacher('${t.id}')" class="w-full py-3.5 px-4 rounded-2xl bg-[#5B21B6] text-white font-semibold text-sm hover:bg-[#4C1D95] transition-colors flex items-center justify-between">
+          <span>${t.name}</span>
+          ${t.requiresPassword
+            ? '<span class="text-xs bg-white/15 px-2.5 py-1 rounded-full">🔒 Kata Laluan</span>'
+            : '<span class="text-xs text-white/80">Masuk Terus</span>'}
+        </button>
+      `).join('');
+    }
+
+    function selectTeacher(id) {
+      const t = TEACHERS.find(x => x.id === id);
+      if (t.requiresPassword) {
+        document.getElementById('annaPassInput').value = '';
+        document.getElementById('annaPassError').classList.add('hidden');
+        document.getElementById('annaModal').classList.remove('hidden');
+        document.getElementById('annaPassInput').focus();
+      } else {
+        loginSuccess(t);
+      }
+    }
+
+    function closeAnnaModal() {
+      document.getElementById('annaModal').classList.add('hidden');
+    }
+
+    document.getElementById('annaForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const val = document.getElementById('annaPassInput').value;
+      if (val === state.annaPass) {
+        closeAnnaModal();
+        loginSuccess(TEACHERS.find(t => t.id === 'anna'));
+      } else {
+        document.getElementById('annaPassError').classList.remove('hidden');
+      }
+    });
+
+    function loginSuccess(teacher) {
+      state.currentUser = teacher;
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('mainApp').classList.remove('hidden');
+      render();
+    }
+
+    function logout() {
+      state.currentUser = null;
+      document.getElementById('mainApp').classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      render();
+    }
+
+    // Fungsi Kemaskini Data
+    function setAttStatus(studentId, status) {
+      state.attendance[`${state.selectedDate}_${state.selectedSession}_${studentId}`] = status;
+      markDirty();
+      render();
+    }
+
+    function addStudent(e) {
+      e.preventDefault();
+      const name = document.getElementById('stName').value.trim();
+      const gender = document.getElementById('stGender').value;
+      const className = document.getElementById('stClass').value;
+      const category = document.getElementById('stCat').value;
+      if (!name) return;
+      state.students.push({ id: `S${Date.now()}`, name, gender, className, category });
+      markDirty();
+      render();
+    }
+
+    function deleteStudent(id) {
+      state.students = state.students.filter(s => s.id !== id);
+      markDirty();
+      render();
+    }
+
+    function addStaff(e) {
+      e.preventDefault();
+      const tid = document.getElementById('sfTeacher').value;
+      const date = document.getElementById('sfDate').value;
+      const timeIn = document.getElementById('sfTime').value;
+      const t = TEACHERS.find(x => x.id === tid);
+      if (!t) return;
+      state.staffRecords.unshift({ id: `ST${Date.now()}`, teacherId: t.id, teacherName: t.name, date, timeIn });
+      markDirty();
+      render();
+    }
+
+    function render() {
+      if (!state.currentUser) return;
+      document.getElementById('currentUserName').textContent = state.currentUser.name;
+      document.getElementById('headerSyncStatus').textContent = state.lastSync !== '-' ? state.lastSync : 'Auto-Sync Aktif';
+
+      // Nav desktop & mobile
+      document.getElementById('desktopNav').innerHTML = NAV_ITEMS.map(it => `
+        <button onclick="switchTab('${it.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${state.activeTab === it.id ? 'bg-[#5B21B6] text-white' : 'text-slate-300 hover:bg-[#2A2540]'}">
+          ${it.icon} ${it.label}
+        </button>
+      `).join('');
+
+      document.getElementById('mobileNav').innerHTML = NAV_ITEMS.map(it => `
+        <button onclick="switchTab('${it.id}')" class="flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-semibold ${state.activeTab === it.id ? 'text-[#C4B5FD]' : 'text-slate-400'}">
+          <span class="text-base">${it.icon}</span>${it.label}
+        </button>
+      `).join('');
+
+      const area = document.getElementById('contentArea');
+
+      // 1. DASHBOARD
+      if (state.activeTab === 'dashboard') {
+        const calc = sess => {
+          const list = state.students.filter(s => sess === 'TADIKA' ? s.category !== 'Transit Sahaja' : s.category !== 'Tadika Sahaja');
+          const hadir = list.filter(st => ['H', 'L'].includes(state.attendance[`${state.selectedDate}_${sess}_${st.id}`])).length;
+          return { total: list.length, hadir, pct: list.length ? Math.round((hadir / list.length) * 100) : 0 };
+        };
+        const tStat = calc('TADIKA');
+        const trStat = calc('TRANSIT');
+
+        let barsHtml = '';
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(state.selectedDate + 'T00:00:00');
+          d.setDate(d.getDate() - i);
+          const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const tList = state.students.filter(s => s.category !== 'Transit Sahaja');
+          const trList = state.students.filter(s => s.category !== 'Tadika Sahaja');
+          const tPct = tList.length ? Math.round((tList.filter(st => ['H', 'L'].includes(state.attendance[`${ds}_TADIKA_${st.id}`])).length / tList.length) * 100) : 0;
+          const trPct = trList.length ? Math.round((trList.filter(st => ['H', 'L'].includes(state.attendance[`${ds}_TRANSIT_${st.id}`])).length / trList.length) * 100) : 0;
+          barsHtml += `
+            <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+              <div class="flex items-end gap-1 h-32 w-full justify-center">
+                <div title="Tadika: ${tPct}%" style="height:${Math.max(tPct, 6)}%" class="w-3 sm:w-4 bg-[#8B5CF6] rounded-t-lg"></div>
+                <div title="Transit: ${trPct}%" style="height:${Math.max(trPct, 6)}%" class="w-3 sm:w-4 bg-amber-400 rounded-t-lg"></div>
+              </div>
+              <span class="text-[10px] text-slate-300">${d.getDate()}/${d.getMonth() + 1}</span>
+            </div>
+          `;
+        }
+
+        area.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 bg-[#2A2540] rounded-3xl p-5 border border-[#3E375B] space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="font-bold text-white">Graf Kehadiran Tadika & Transit</h2>
+                  <p class="text-xs text-slate-300">Peratus kehadiran 7 hari terakhir</p>
+                </div>
+                <div class="flex items-center gap-3 text-xs text-slate-200">
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#8B5CF6]"></span>Tadika</span>
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Transit</span>
+                </div>
+              </div>
+              <div class="grid grid-cols-7 gap-2 items-end h-44 pt-4">${barsHtml}</div>
+            </div>
+            <div class="grid grid-cols-1 gap-4">
+              <div class="bg-[#4C1D95] text-white rounded-3xl p-5 border border-[#6D28D9]">
+                <div class="flex justify-between text-xs"><span class="text-white/80">Kehadiran Tadika</span><span class="px-2 py-0.5 rounded-full bg-white/15">${isTadikaHoliday(state.selectedDate) ? 'Cuti' : 'Buka'}</span></div>
+                <div class="my-2 text-4xl font-bold">${tStat.pct}%</div>
+                <div class="text-xs text-white/80">Hadir: ${tStat.hadir} / ${tStat.total} pelajar</div>
+              </div>
+              <div class="bg-[#2A2540] rounded-3xl p-5 border border-[#3E375B]">
+                <div class="flex justify-between text-xs"><span class="text-slate-300">Kehadiran Transit</span><span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Buka</span></div>
+                <div class="my-2 text-4xl font-bold text-white">${trStat.pct}%</div>
+                <div class="text-xs text-slate-300">Hadir: ${trStat.hadir} / ${trStat.total} pelajar</div>
+              </div>
+            </div>
+          </div>
+          <div class="bg-amber-950/50 border border-amber-700/50 rounded-2xl p-3.5 text-xs text-amber-200">
+            <strong>Makluman Cuti:</strong> Tadika cuti sekolah <strong>14 Dis 2026 – 3 Jan 2027</strong>. Sesi <strong>Transit kekal buka</strong> seperti biasa.
+          </div>
+        `;
+      }
+
+      // 2. KEHADIRAN HARIAN
+      if (state.activeTab === 'attendance') {
+        const list = state.students.filter(s => {
+          if (state.selectedSession === 'TADIKA' && s.category === 'Transit Sahaja') return false;
+          if (state.selectedSession === 'TRANSIT' && s.category === 'Tadika Sahaja') return false;
+          if (state.selectedClass !== 'SEMUA' && s.className !== state.selectedClass) return false;
+          if (state.searchQuery && !s.name.toLowerCase().includes(state.searchQuery.toLowerCase())) return false;
+          return true;
+        });
+
+        const btns = [
+          { k: 'H', label: 'Hadir', cls: 'bg-emerald-600 text-white' },
+          { k: 'TH', label: 'TH', cls: 'bg-rose-600 text-white' },
+          { k: 'S', label: 'Sakit', cls: 'bg-amber-500 text-white' },
+          { k: 'C', label: 'Cuti', cls: 'bg-sky-600 text-white' },
+          { k: 'L', label: 'Lewat', cls: 'bg-[#7C3AED] text-white' }
+        ];
+
+        area.innerHTML = `
+          <div class="bg-[#2A2540] rounded-3xl p-4 border border-[#3E375B] grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input type="date" value="${state.selectedDate}" onchange="state.selectedDate=this.value;render()" class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none" />
+            <div class="flex bg-[#1E1B2E] p-1 rounded-xl border border-[#3E375B]">
+              ${['TADIKA', 'TRANSIT'].map(s => `<button onclick="state.selectedSession='${s}';render()" class="flex-1 py-1.5 rounded-lg text-xs font-bold ${state.selectedSession === s ? 'bg-[#5B21B6] text-white' : 'text-slate-300'}">${s}</button>`).join('')}
+            </div>
+            <select onchange="state.selectedClass=this.value;render()" class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none">
+              <option value="SEMUA" ${state.selectedClass === 'SEMUA' ? 'selected' : ''}>Semua Kelas</option>
+              ${CLASSES.map(c => `<option value="${c}" ${state.selectedClass === c ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+            <input value="${state.searchQuery}" oninput="state.searchQuery=this.value;render()" placeholder="Cari nama pelajar..." class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none" />
+          </div>
+          <div class="space-y-2.5">
+            ${list.length === 0
+              ? '<div class="bg-[#2A2540] rounded-3xl p-8 text-center text-sm text-slate-300 border border-[#3E375B]">Tiada pelajar ditemui. Tambah di tab <strong>Pelajar</strong> atau tekan <strong>Tetapan &gt; Tarik Data</strong>.</div>'
+              : list.map(st => {
+                  const cur = state.attendance[`${state.selectedDate}_${state.selectedSession}_${st.id}`];
+                  return `
+                    <div class="bg-[#2A2540] rounded-2xl p-4 border border-[#3E375B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div class="font-bold text-white text-sm">${st.name}</div>
+                        <div class="text-xs text-slate-300">${st.className} · ${st.gender}</div>
+                      </div>
+                      <div class="grid grid-cols-5 gap-1.5">
+                        ${btns.map(b => `<button onclick="setAttStatus('${st.id}','${b.k}')" class="px-2.5 py-2.5 rounded-xl text-xs font-bold ${cur === b.k ? b.cls : 'bg-[#1E1B2E] text-slate-300 border border-[#3E375B]'}">${b.label}</button>`).join('')}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+          </div>
+        `;
+      }
+
+      // 3. BUKU BIRU KPM
+      if (state.activeTab === 'book') {
+        const daysInMonth = new Date(state.bookYear, state.bookMonth + 1, 0).getDate();
+        const days = Array.from({ length: daysInMonth }, (_, i) => {
+          const ds = `${state.bookYear}-${String(state.bookMonth + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+          return { num: i + 1, ds, dayShort: getDayShort(ds), isHol: isTadikaHoliday(ds) };
+        });
+        const sorted = [...state.students].sort((a, b) => a.gender !== b.gender ? (a.gender === 'L' ? -1 : 1) : a.name.localeCompare(b.name));
+
+        area.innerHTML = `
+          <div class="print-area bg-[#2A2540] rounded-3xl p-4 border border-[#3E375B] space-y-4 overflow-x-auto">
+            <div class="flex flex-wrap items-center justify-between gap-3 no-print">
+              <div>
+                <h2 class="font-bold text-white">Buku Kedatangan Digital (Format Prasekolah KPM)</h2>
+                <p class="text-xs text-slate-300">Simbol: / Hadir · O Tidak Hadir · S Sakit · C Cuti · L Lewat · X Cuti Sekolah</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <select onchange="state.bookMonth=Number(this.value);render()" class="p-2 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-xs font-semibold">
+                  ${['Jan','Feb','Mac','Apr','Mei','Jun','Jul','Ogo','Sep','Okt','Nov','Dis'].map((m, i) => `<option value="${i}" ${state.bookMonth === i ? 'selected' : ''}>${m}</option>`).join('')}
+                </select>
+                <button onclick="window.print()" class="px-3 py-2 rounded-xl bg-[#5B21B6] text-white text-xs font-semibold">🖨️ Cetak</button>
+              </div>
+            </div>
+            <table class="w-full text-[11px] border-collapse min-w-[900px]">
+              <thead>
+                <tr class="bg-[#5B21B6] text-white">
+                  <th class="border border-[#3E375B] p-1.5" rowspan="2">Bil</th>
+                  <th class="border border-[#3E375B] p-1.5 text-left min-w-[160px]" rowspan="2">Nama Murid (L/P)</th>
+                  <th class="border border-[#3E375B] p-1.5" rowspan="2">J</th>
+                  ${days.map(d => `<th class="border border-[#3E375B] p-1 w-6">${d.num}</th>`).join('')}
+                  <th class="border border-[#3E375B] p-1" colspan="5">Rumusan</th>
+                </tr>
+                <tr class="bg-[#1E1B2E] text-slate-300">
+                  ${days.map(d => `<th class="border border-[#3E375B] p-0.5 text-[9px]">${d.dayShort}</th>`).join('')}
+                  <th class="border border-[#3E375B] px-1">H</th>
+                  <th class="border border-[#3E375B] px-1">TH</th>
+                  <th class="border border-[#3E375B] px-1">S</th>
+                  <th class="border border-[#3E375B] px-1">C</th>
+                  <th class="border border-[#3E375B] px-1">L</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sorted.map((st, idx) => {
+                  let H=0, TH=0, S=0, C=0, L=0;
+                  const cells = days.map(d => {
+                    const v = state.attendance[`${d.ds}_TADIKA_${st.id}`];
+                    if (v === 'H') H++; else if (v === 'TH') TH++; else if (v === 'S') S++; else if (v === 'C') C++; else if (v === 'L') L++;
+                    const sym = d.isHol ? 'X' : v === 'H' ? '/' : v === 'TH' ? 'O' : (v || '');
+                    return `<td class="border border-[#3E375B] p-0.5 text-center font-bold ${d.isHol ? 'bg-[#1E1B2E] text-slate-500' : ''}">${sym}</td>`;
+                  }).join('');
+                  return `<tr>
+                    <td class="border border-[#3E375B] p-1 text-center">${idx + 1}</td>
+                    <td class="border border-[#3E375B] p-1 font-medium">${st.name}</td>
+                    <td class="border border-[#3E375B] p-1 text-center">${st.gender}</td>
+                    ${cells}
+                    <td class="border border-[#3E375B] p-1 text-center font-bold text-emerald-400">${H}</td>
+                    <td class="border border-[#3E375B] p-1 text-center font-bold text-rose-400">${TH}</td>
+                    <td class="border border-[#3E375B] p-1 text-center font-bold text-amber-400">${S}</td>
+                    <td class="border border-[#3E375B] p-1 text-center font-bold text-sky-400">${C}</td>
+                    <td class="border border-[#3E375B] p-1 text-center font-bold text-[#C4B5FD]">${L}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      // 4. SENARAI PELAJAR
+      if (state.activeTab === 'students') {
+        area.innerHTML = `
+          <form onsubmit="addStudent(event)" class="bg-[#2A2540] rounded-3xl p-4 border border-[#3E375B] grid grid-cols-1 sm:grid-cols-5 gap-3">
+            <input id="stName" required placeholder="Nama Penuh Pelajar" class="sm:col-span-2 p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none" />
+            <select id="stGender" class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none"><option value="L">Lelaki (L)</option><option value="P">Perempuan (P)</option></select>
+            <select id="stClass" class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none">${CLASSES.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
+            <button type="submit" class="py-2.5 px-4 rounded-xl bg-[#5B21B6] text-white font-semibold text-sm">+ Tambah</button>
+            <select id="stCat" class="sm:col-span-2 p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none">
+              <option value="Tadika Sahaja">Tadika Sahaja</option>
+              <option value="Transit Sahaja">Transit Sahaja</option>
+              <option value="Tadika + Transit">Tadika + Transit</option>
+            </select>
+          </form>
+          <div class="bg-[#2A2540] rounded-3xl border border-[#3E375B] overflow-hidden">
+            <table class="w-full text-sm">
+              <thead class="bg-[#1E1B2E] text-xs text-slate-300 border-b border-[#3E375B]">
+                <tr><th class="text-left p-3">Nama Penuh</th><th class="text-left p-3">Kelas</th><th class="text-left p-3">Kategori</th><th class="text-right p-3">Tindakan</th></tr>
+              </thead>
+              <tbody class="divide-y divide-[#3E375B]">
+                ${state.students.map(st => `
+                  <tr>
+                    <td class="p-3 font-semibold text-white">${st.name} <span class="text-xs text-slate-400">(${st.gender})</span></td>
+                    <td class="p-3 text-slate-300">${st.className}</td>
+                    <td class="p-3 text-slate-300">${st.category}</td>
+                    <td class="p-3 text-right"><button onclick="deleteStudent('${st.id}')" class="text-rose-400 hover:underline text-xs font-semibold">Padam</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      // 5. KEHADIRAN STAF (MANUAL)
+      if (state.activeTab === 'staff') {
+        area.innerHTML = `
+          <form onsubmit="addStaff(event)" class="bg-[#2A2540] rounded-3xl p-4 border border-[#3E375B] grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <select id="sfTeacher" class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none">${TEACHERS.map(t => `<option value="${t.id}">${t.name}</option>`).join('')}</select>
+            <input id="sfDate" type="date" value="${getTodayStr()}" class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none" />
+            <input id="sfTime" type="time" value="07:30" class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none" />
+            <button type="submit" class="py-2.5 px-4 rounded-xl bg-[#5B21B6] text-white font-semibold text-sm">+ Simpan Rekod</button>
+          </form>
+          <div class="bg-[#2A2540] rounded-3xl border border-[#3E375B] overflow-hidden">
+            <table class="w-full text-sm">
+              <thead class="bg-[#1E1B2E] text-xs text-slate-300 border-b border-[#3E375B]">
+                <tr><th class="text-left p-3">Nama Guru</th><th class="text-left p-3">Tarikh</th><th class="text-left p-3">Waktu Masuk</th></tr>
+              </thead>
+              <tbody class="divide-y divide-[#3E375B]">
+                ${state.staffRecords.map(r => `
+                  <tr>
+                    <td class="p-3 font-semibold text-white">${r.teacherName}</td>
+                    <td class="p-3 text-slate-300">${r.date}</td>
+                    <td class="p-3 font-mono text-[#C4B5FD] font-bold">${r.timeIn}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      // 6. TETAPAN
+      if (state.activeTab === 'settings') {
+        area.innerHTML = `
+          <div class="bg-[#2A2540] rounded-3xl p-5 border border-[#3E375B] space-y-3">
+            <div class="font-bold text-white">☁️ Sambungan Google Sheets</div>
+            <input value="${state.gsheetUrl}" onchange="state.gsheetUrl=this.value;saveLocal()" class="w-full p-3 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-slate-100 text-xs font-mono outline-none" />
+            <div class="flex flex-wrap gap-2">
+              <button ${state.isSyncing ? 'disabled' : ''} onclick="pullFromSheets(false)" class="px-4 py-2.5 rounded-xl bg-[#5B21B6] text-white text-xs font-semibold">🔄 Tarik Data dari Google Sheets</button>
+              <button ${state.isSyncing ? 'disabled' : ''} onclick="pushToSheets(false)" class="px-4 py-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-xs font-semibold">☁️ Sync Sekarang</button>
+            </div>
+            ${state.syncStatus ? `<div class="text-xs font-semibold text-[#C4B5FD]">${state.syncStatus}</div>` : ''}
+            <p class="text-xs text-slate-300">Auto-Tarik setiap <strong>30 saat</strong> · Auto-Simpan <strong>2 saat</strong> selepas perubahan & setiap <strong>20 minit</strong> · Terakhir: <strong>${state.lastSync}</strong></p>
+          </div>
+          ${state.currentUser.id === 'anna' ? `
+            <div class="bg-[#2A2540] rounded-3xl p-5 border border-[#3E375B] space-y-3">
+              <h3 class="font-bold text-white text-sm">Tukar Kata Laluan Cikgu Anna</h3>
+              <input value="${state.annaPass}" onchange="state.annaPass=this.value;saveLocal()" class="p-2.5 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-sm outline-none" />
+            </div>
+          ` : ''}
+        `;
+      }
+    }
+
+    // Mula aplikasi
+    window.onload = function () {
+      renderLogin();
+      pullFromSheets(true);
+      setInterval(() => { if (!isDirty) pullFromSheets(true); }, 30 * 1000);
+      setInterval(() => pushToSheets(true), 20 * 60 * 1000);
+    };
+  </script>
+</body>
+</html>
