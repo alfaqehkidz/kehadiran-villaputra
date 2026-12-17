@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ms">
 <head>
@@ -155,10 +156,9 @@
 
     function markDirty() {
       saveLocal();
-      if (!isLoadedFromSheet) return;
       isDirty = true;
       if (saveTimer) clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => pushToSheets(true), 2000);
+      saveTimer = setTimeout(() => pushToSheets(true), 1500);
     }
 
     // Google Sheets Sync (doGet & doPost)
@@ -166,7 +166,8 @@
       if (!state.gsheetUrl) return;
       if (!silent) { state.isSyncing = true; state.syncStatus = 'Menarik data dari Google Sheets...'; render(); }
       try {
-        const res = await fetch(state.gsheetUrl);
+        const url = state.gsheetUrl + (state.gsheetUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+        const res = await fetch(url, { cache: 'no-store' });
         const data = await res.json();
         if (data && data.status === 'ok') {
           if (Array.isArray(data.pelajar) && data.pelajar.length > 0) {
