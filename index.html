@@ -197,7 +197,9 @@
         if (!silent) state.syncStatus = 'Gagal menarik data. Pastikan Web App doGet sudah di-deploy.';
       } finally {
         state.isSyncing = false;
-        if (state.currentUser) render();
+        const activeTag = document.activeElement && document.activeElement.tagName;
+        const isTyping = activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA';
+        if (state.currentUser && (!silent || !isTyping)) render();
       }
     }
 
@@ -234,7 +236,9 @@
         if (!silent) state.syncStatus = 'Gagal menyimpan ke Google Sheets.';
       } finally {
         state.isSyncing = false;
-        if (state.currentUser) render();
+        const activeTag = document.activeElement && document.activeElement.tagName;
+        const isTyping = activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA';
+        if (state.currentUser && (!silent || !isTyping)) render();
       }
     }
 
