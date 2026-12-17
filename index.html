@@ -121,7 +121,8 @@
       selectedClass: 'SEMUA',
       searchQuery: '',
       bookMonth: new Date().getMonth(),
-      bookYear: new Date().getFullYear()
+      bookYear: new Date().getFullYear(),
+      bookSession: 'TADIKA'
     };
 
     let isLoadedFromSheet = false;
@@ -474,21 +475,34 @@
 
       // 3. BUKU BIRU KPM
       if (state.activeTab === 'book') {
+        const isTransitBook = state.bookSession === 'TRANSIT';
         const daysInMonth = new Date(state.bookYear, state.bookMonth + 1, 0).getDate();
         const days = Array.from({ length: daysInMonth }, (_, i) => {
           const ds = `${state.bookYear}-${String(state.bookMonth + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
-          return { num: i + 1, ds, dayShort: getDayShort(ds), isHol: isTadikaHoliday(ds) };
+          const dayOfWeek = new Date(ds + 'T00:00:00').getDay();
+          const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+          return {
+            num: i + 1,
+            ds,
+            dayShort: getDayShort(ds),
+            isHol: isTransitBook ? isWeekend : isTadikaHoliday(ds)
+          };
         });
-        const sorted = [...state.students].sort((a, b) => a.gender !== b.gender ? (a.gender === 'L' ? -1 : 1) : a.name.localeCompare(b.name));
+        const sorted = [...state.students]
+          .filter(s => isTransitBook ? s.category !== 'Tadika Sahaja' : s.category !== 'Transit Sahaja')
+          .sort((a, b) => a.gender !== b.gender ? (a.gender === 'L' ? -1 : 1) : a.name.localeCompare(b.name));
 
         area.innerHTML = `
           <div class="print-area bg-[#2A2540] rounded-3xl p-4 border border-[#3E375B] space-y-4 overflow-x-auto">
             <div class="flex flex-wrap items-center justify-between gap-3 no-print">
               <div>
-                <h2 class="font-bold text-white">Buku Kedatangan Digital (Format Prasekolah KPM)</h2>
-                <p class="text-xs text-slate-300">Simbol: / Hadir · O Tidak Hadir · S Sakit · C Cuti · L Lewat · X Cuti Sekolah</p>
+                <h2 class="font-bold text-white">Buku Kedatangan Digital (${state.bookSession} · Format Prasekolah KPM)</h2>
+                <p class="text-xs text-slate-300">Simbol: / Hadir · O Tidak Hadir · S Sakit · C Cuti · L Lewat · X Cuti</p>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex bg-[#1E1B2E] p-1 rounded-xl border border-[#3E375B]">
+                  ${['TADIKA', 'TRANSIT'].map(s => `<button onclick="state.bookSession='${s}';render()" class="px-3 py-1 rounded-lg text-xs font-bold ${state.bookSession === s ? 'bg-[#5B21B6] text-white' : 'text-slate-300'}">${s}</button>`).join('')}
+                </div>
                 <select onchange="state.bookMonth=Number(this.value);render()" class="p-2 rounded-xl bg-[#1E1B2E] border border-[#3E375B] text-white text-xs font-semibold">
                   ${['Jan','Feb','Mac','Apr','Mei','Jun','Jul','Ogo','Sep','Okt','Nov','Dis'].map((m, i) => `<option value="${i}" ${state.bookMonth === i ? 'selected' : ''}>${m}</option>`).join('')}
                 </select>
@@ -517,7 +531,7 @@
                 ${sorted.map((st, idx) => {
                   let H=0, TH=0, S=0, C=0, L=0;
                   const cells = days.map(d => {
-                    const v = state.attendance[`${d.ds}_TADIKA_${st.id}`];
+                    const v = state.attendance[`${d.ds}_${state.bookSession}_${st.id}`];
                     if (v === 'H') H++; else if (v === 'TH') TH++; else if (v === 'S') S++; else if (v === 'C') C++; else if (v === 'L') L++;
                     const sym = d.isHol ? 'X' : v === 'H' ? '/' : v === 'TH' ? 'O' : (v || '');
                     return `<td class="border border-[#3E375B] p-0.5 text-center font-bold ${d.isHol ? 'bg-[#1E1B2E] text-slate-500' : ''}">${sym}</td>`;
