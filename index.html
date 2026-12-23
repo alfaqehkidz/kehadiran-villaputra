@@ -93,16 +93,22 @@
             <span id="current-date" class="text-xs bg-[#6b4226] px-2 py-0.5 rounded-full font-medium"></span>
         </div>
         <!-- Tab 5 Kelas -->
-        <div class="relative pb-1">
-            <select id="class-select" onchange="changeClass(this.value)"
-                class="w-full appearance-none bg-yellow-300 text-[#4a2e16] font-bold text-sm py-2 pl-3 pr-9 rounded-xl shadow-sm focus:outline-none cursor-pointer">
-                <!-- Dijana melalui JS -->
-            </select>
-            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 pb-1 text-[#4a2e16]">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
-                </svg>
+        <div class="flex items-center gap-1.5 pb-1">
+            <div class="relative flex-1">
+                <select id="class-select" onchange="changeClass(this.value)"
+                    class="w-full appearance-none bg-yellow-300 text-[#4a2e16] font-bold text-sm py-2 pl-3 pr-9 rounded-xl shadow-sm focus:outline-none cursor-pointer">
+                    <!-- Dijana melalui JS -->
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-[#4a2e16]">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path>
+                    </svg>
+                </div>
             </div>
+            <button onclick="openManageClassesModal()" title="Urus Kelas"
+                class="bg-[#6b4226] hover:bg-[#5a371f] text-yellow-200 font-bold text-sm py-2 px-3 rounded-xl shadow-sm active:scale-95 transition">
+                ⚙️
+            </button>
         </div>
     </header>
 
@@ -305,6 +311,27 @@
                 <button onclick="saveEditStudent()" class="flex-1 bg-[#214e34] hover:bg-[#1a3e29] text-white text-xs font-bold py-2 rounded-xl shadow-sm">
                     Simpan
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Urus Kelas (Tambah / Ubah / Padam) -->
+    <div id="manage-classes-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex-col items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden flex flex-col border border-[#d4a373]/60 max-h-[85vh]">
+            <div class="bg-[#8b5a2b] text-white p-3 flex justify-between items-center shrink-0">
+                <h2 class="text-sm font-bold">⚙️ Urus Senarai Kelas</h2>
+                <button onclick="closeManageClassesModal()" class="bg-white/20 hover:bg-white/30 text-white text-xs font-bold px-2.5 py-1 rounded-lg">✕</button>
+            </div>
+            <div class="p-3 border-b border-gray-200 bg-[#fdf6e3] flex gap-1.5 shrink-0">
+                <input id="new-class-name" type="text" placeholder="Tambah kelas baru..."
+                    class="flex-1 min-w-0 bg-white border border-[#d4a373]/60 rounded-xl px-3 py-1.5 text-xs text-[#4a2e16] focus:outline-none focus:border-[#214e34]"
+                    onkeypress="if(event.key === 'Enter') addNewClass()">
+                <button onclick="addNewClass()" class="bg-[#214e34] hover:bg-[#1a3e29] text-white text-xs font-bold px-3 py-1.5 rounded-xl active:scale-95">
+                    + Tambah
+                </button>
+            </div>
+            <div id="manage-classes-list" class="flex-1 overflow-y-auto p-3 space-y-2">
+                <!-- Dijana melalui JS -->
             </div>
         </div>
     </div>
@@ -966,6 +993,93 @@
         function changeClass(index) {
             currentClassIndex = parseInt(index, 10);
             renderClass();
+        }
+
+        // Pengurusan Kelas (Tambah / Ubah Nama / Padam)
+        function openManageClassesModal() {
+            const modal = document.getElementById('manage-classes-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            renderManageClassesList();
+        }
+
+        function closeManageClassesModal() {
+            const modal = document.getElementById('manage-classes-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function renderManageClassesList() {
+            const container = document.getElementById('manage-classes-list');
+            container.innerHTML = '';
+
+            classesData.forEach((cls, index) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-1.5 bg-gray-50 p-2 rounded-xl border border-gray-200';
+                row.innerHTML = `
+                    <input type="text" id="edit-class-input-${index}" value="${cls.name.replace(/"/g, '&quot;')}"
+                        class="flex-1 min-w-0 bg-white border border-gray-300 rounded-lg px-2 py-1 text-xs font-bold text-[#4a2e16] focus:outline-none focus:border-[#214e34]">
+                    <button onclick="renameClass(${index})" class="bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-lg active:scale-95">
+                        Simpan
+                    </button>
+                    <button onclick="deleteClass(${index})" class="bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-lg active:scale-95" title="Padam Kelas">
+                        🗑️
+                    </button>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function addNewClass() {
+            const input = document.getElementById('new-class-name');
+            const name = input.value.trim();
+            if (!name) {
+                showToast('Sila taip nama kelas baru!');
+                return;
+            }
+            classesData.push({
+                id: 'c_' + Date.now(),
+                name: name,
+                students: []
+            });
+            input.value = '';
+            currentClassIndex = classesData.length - 1;
+            saveData();
+            renderTabs();
+            renderClass();
+            renderManageClassesList();
+            showToast(`Kelas "${name}" berjaya ditambah!`);
+        }
+
+        function renameClass(index) {
+            const input = document.getElementById(`edit-class-input-${index}`);
+            const newName = input ? input.value.trim() : '';
+            if (!newName) {
+                showToast('Nama kelas tidak boleh kosong!');
+                return;
+            }
+            classesData[index].name = newName;
+            saveData();
+            renderTabs();
+            renderClass();
+            showToast(`Nama kelas dikemas kini kepada "${newName}"!`);
+        }
+
+        function deleteClass(index) {
+            if (classesData.length <= 1) {
+                showToast('Sekurang-kurangnya mesti ada 1 kelas!');
+                return;
+            }
+            const removedName = classesData[index].name;
+            classesData.splice(index, 1);
+            if (currentClassIndex >= classesData.length) {
+                currentClassIndex = classesData.length - 1;
+            }
+            saveData();
+            renderTabs();
+            renderClass();
+            renderManageClassesList();
+            showToast(`Kelas "${removedName}" telah dipadam.`);
         }
 
         // Padam Murid
